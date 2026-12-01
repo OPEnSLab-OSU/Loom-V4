@@ -58,6 +58,7 @@ bool Loom_MongoDB::publish(){
         /* Attempt to publish the data to the given topic */
         manInst->getJSONString(jsonString);
         if(!publishData(topic, jsonString)){
+            disconnectFromBroker();
             FUNCTION_END;
             return false;
         }
@@ -67,6 +68,7 @@ bool Loom_MongoDB::publish(){
         FUNCTION_END;
         return false;
     }
+    disconnectFromBroker();
     FUNCTION_END;
     TIMER_ENABLE;
     return true;
@@ -99,6 +101,7 @@ bool Loom_MongoDB::publishMetadata(char* metadata){
         /* Attempt to publish the data to the given topic */
         if(!publishData(topic, metadata)){
             FUNCTION_END;
+            disconnectFromBroker();
             return false;
         }
     }
@@ -107,6 +110,7 @@ bool Loom_MongoDB::publishMetadata(char* metadata){
         FUNCTION_END;
         return false;
     }
+    disconnectFromBroker();
     FUNCTION_END;
     TIMER_ENABLE;
     return true;

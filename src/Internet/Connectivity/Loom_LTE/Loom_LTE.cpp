@@ -85,7 +85,6 @@ void Loom_LTE::initialize(){
         return;
     }
 
-    firstInit = false;
     FUNCTION_END;
 
 }
@@ -171,7 +170,8 @@ void Loom_LTE::power_up(){
         }
         else{
             LOG("Board failed to establish connection");
-
+            currState = LTEState::ERROR;
+            FUNCTION END;
         }
     }
 }
@@ -189,15 +189,15 @@ void Loom_LTE::power_down(){
         return;
     }
 
-    if(!modemResponsive()){
+    getDiagnostics();
+
+    if(!diagnostics.modemResponsive){
         LOG(F("Modem is currently unresponsive, forcing power off"));
         powerBoardOff();
-        LOG(F("Forceful shutdown successfull"));
+        LOG(F("Forcefull shutdown successfull"));
         currState = LTEState::OFF;
         return;
     }
-
-    getDiagnostics();
 
     if(diagnostics.connected){
         disconnect();
@@ -210,42 +210,6 @@ void Loom_LTE::power_down(){
         powerBoardOff();
         currState = LTEState::OFF;
     }
-    // if (currState == LTEState::CONNECTED) {
-    //     LOG(F("Powering down GPRS Modem. This should take about 5 seconds..."));
-    //     TIMER_ENABLE;
-    //     if(disconnect()){
-    //         TIMER_DISABLE;
-    //         LOG(F("Modem succesfully disconnected from the internet"));
-    //         currState = LTEState::DISCONNECTED;
-    //         if(modem.poweroff()){
-    //             LOG(F("Powering down complete!"));
-    //             currState = LTEState::OFF;
-    //             FUNCTION_END;
-    //             return;
-    //         }
-    //         else {
-    //             LOG(F("Modem did not shut down gracefully. Initiating force shutdown"));
-    //             powerBoardOff();
-    //             LOG(F("Forceful shutdown succesfull"));
-    //             currState = LTEState::OFF;
-    //         }
-
-    //     }
-    //     else{
-    //         modem.poweroff();
-    //         currState = LTEState::OFF;
-    //     }
-
-    // }
-    // else{
-    //     ERROR(F("Device is not currently connected. Shutting down"));
-    //     TIMER_ENABLE;
-    //     modem.poweroff();
-    //     LOG(F("Powering down complete!"));
-    //     currState = LTEState::OFF;
-    // }
-    // TIMER_DISABLE;
-    // FUNCTION_END;
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -268,11 +232,12 @@ void Loom_LTE::reset(){
     }
 
     TIMER_DISABLE;
-    LOG("Recovery failed. Attempting LTE software reset. This may take up to 10 seconds");
+    LOG("Recovery failed. Attempting LTE hardware reset. This may take up to 10 seconds");
 
-    // Power board off an on
+    // Power board off and on again to reset. 
     hard_reset();
 
+    TIMER_ENABLE;
     FUNCTION_END;
 }
 
@@ -280,6 +245,7 @@ void Loom_LTE::reset(){
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 void Loom_LTE::hard_reset(){
+    FUNCTION_START;
     powerBoardOff();
     delay(2000);
     powerBoardOn();
@@ -288,12 +254,14 @@ void Loom_LTE::hard_reset(){
     if (modem.testAT(1000)) {
         if(modem.init()){
         currState = LTEState::DISCONNECTED;
+        FUNCTION_END;
         return;
         }
     } else {
         currState = LTEState::ERROR;
     }
     currState = LTEState::ERROR;
+    FUNCTION_END;
 }
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -311,10 +279,12 @@ void Loom_LTE::package(){
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 bool Loom_LTE::connect(){
     FUNCTION_START;
+    TIMER_DISABLE;
     char output[OUTPUT_SIZE];
         currState = LTEState::REGISTERING;
         if(!lteRegister()){
             currState = LTEState::ERROR;
+            TIMER_ENABLE;
             return false;
         }
 
@@ -322,6 +292,7 @@ bool Loom_LTE::connect(){
         currState = LTEState::CONNECTING;
         if(!lteDataConnect()){
             currState = LTEState::ERROR;
+            TIMER_ENABLE;
             return false;
         }
         currState = LTEState::CONNECTED;
@@ -337,7 +308,6 @@ bool Loom_LTE::connect(){
 bool Loom_LTE::lteRegister(){
     FUNCTION_START;
     char output[OUTPUT_SIZE];
-    TIMER_DISABLE;
     bool networkResponse = false;
     bool networkConnection = false;
 
@@ -370,7 +340,6 @@ bool Loom_LTE::lteRegister(){
 bool Loom_LTE::lteDataConnect(){
     FUNCTION_START;
     char output[OUTPUT_SIZE];
-    TIMER_DISABLE;
     for(int i = 1; i < 6; i++){
         snprintf(output, OUTPUT_SIZE, "Attempting network connection - Attempt: %d", i);
         if(!modem.gprsConnect(APN, gprsUser, gprsPass)){
@@ -379,23 +348,24 @@ bool Loom_LTE::lteDataConnect(){
             continue;
         }
         LOG(F("Data packet connection established!"));
+        FUNCTION_END;
         return true;
     }
     LOG(F("Could not connect LTE board. Continuing..."));
+    FUNCTION_END;
     return false;
 }
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 bool Loom_LTE::reconnect(){
-    currState = LTEState::DISCONNECTED;
-    LOG("Attempting to reconnect LTE Board");
+    FUNCTION_START;
     getDiagnostics();
-    if(modemResponsive()){
+    if(diagnostics.modemResponsive){
         if(!diagnostics.registered){
 
             LOG("LTE dropped registration. Attempting reconnect...");
-            connect();
+            return connect();
 
         } else if(!diagnostics.connected){
 
@@ -403,25 +373,34 @@ bool Loom_LTE::reconnect(){
             
             if(lteDataConnect()){
                 currState = LTEState::CONNECTED;
+                FUNCTION_END;
                 return true;
             }
             else{
+                currState = LTEState::ERROR;
+                FUNCTION_END;
                 return false;
             }
-        } 
+        } else {
+            LOG(F("Network is registered and connected. Continuing..."));
+            currState = LTEState::CONNECTED;
+            FUNCTION_END;
+            return true;
+        }
     }
     else{
         LOG("LTE board unresponsive. Attempting board recovery");
         reset();
-        if(currState == LTEState::DISCONNECTED){
+        getDiagnostics();
+        if(diagnostics.modemResponsive && currState == LTEState::DISCONNECTED){
             LOG("Board recovery successfull. Attempting connection");
-            power_up();
+            return connect();
         }
     }
     if(currState == LTEState::CONNECTED){
         LOG("LTE board succesfully reconnected!");
     }
-
+    FUNCTION_END;
     return (currState == LTEState::CONNECTED);
 }
 //////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -541,7 +520,7 @@ bool Loom_LTE::getNetworkTime(int* year, int* month, int* day, int* hour, int* m
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 void Loom_LTE::logDiagnostics(){
-
+    FUNCTION_START;
     getDiagnostics();
 
     char output[OUTPUT_SIZE];
@@ -556,20 +535,26 @@ void Loom_LTE::logDiagnostics(){
 
     snprintf(output, OUTPUT_SIZE, "Network Connected: %s", diagnostics.connected ? "True" : "False");
     LOG(output);
-
+    FUNCTION_END;
 }
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 NetworkComponent::NetworkDiagnostics Loom_LTE::getDiagnostics(){
-
+    FUNCTION_START;
+    // initialize diagnostics. If modem is unresponsive, return these values. 
+    diagnostics.modemResponsive = false;
+    diagnostics.connected = false;
+    diagnostics.registered = false;
+    diagnostics.signalQuality = -1;
     diagnostics.isLte = true;
 
     if(!modemResponsive()){
-        diagnostics.connected = false;
-        diagnostics.registered = false;
+        FUNCTION_END;
         return diagnostics;
     }
+
+    diagnostics.modemResponsive = true;
 
     diagnostics.signalQuality = modem.getSignalQuality();
   
@@ -580,6 +565,7 @@ NetworkComponent::NetworkDiagnostics Loom_LTE::getDiagnostics(){
 
     diagnostics.connected = modem.isGprsConnected();
 
+    FUNCTION_END;
     return diagnostics;
 
 }
@@ -590,11 +576,12 @@ bool Loom_LTE::modemResponsive(){
     FUNCTION_START;
 
     if(modem.testAT(1000)){
+        FUNCTION_END;
         return true;
     }
 
     delay(250);
-
+    FUNCTION_END;
     return modem.testAT(1000);
 }
 //////////////////////////////////////////////////////////////////////////////////////////////////////

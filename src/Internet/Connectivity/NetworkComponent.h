@@ -38,6 +38,9 @@ class NetworkComponent : public Module{
             // for LTE, if we are registered to our LTE network
             bool registered = false;
 
+            // if the network device is responsive
+            bool modemResponsive = true;
+
         } NetworkDiagnostics;
 
         // returns structure 
