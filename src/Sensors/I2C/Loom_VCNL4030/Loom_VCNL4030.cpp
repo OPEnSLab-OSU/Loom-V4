@@ -19,6 +19,7 @@ void Loom_VCNL4030::initialize() {
         delay(250); 
 
     FUNCTION_END;
+    }
 }
 
 void Loom_VCNL4030::measure() {
