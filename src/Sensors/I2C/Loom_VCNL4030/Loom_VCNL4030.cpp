@@ -20,6 +20,7 @@ void Loom_VCNL4030::initialize() {
 
     FUNCTION_END;
 }
+}
 
 void Loom_VCNL4030::measure() {
     FUNCTION_START;
