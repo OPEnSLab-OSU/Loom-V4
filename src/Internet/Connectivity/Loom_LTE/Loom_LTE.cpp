@@ -84,7 +84,7 @@ void Loom_LTE::initialize(){
         FUNCTION_END;
         return;
     }
-
+    firstInit = false;
     FUNCTION_END;
 
 }
@@ -171,7 +171,7 @@ void Loom_LTE::power_up(){
         else{
             LOG("Board failed to establish connection");
             currState = LTEState::ERROR;
-            FUNCTION END;
+            FUNCTION_END;
         }
     }
 }
