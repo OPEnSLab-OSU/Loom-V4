@@ -1,0 +1,60 @@
+diff --git a/src/Internet/Logging/MQTTComponent/MQTTComponent.cpp b/src/Internet/Logging/MQTTComponent/MQTTComponent.cpp
+--- a/src/Internet/Logging/MQTTComponent/MQTTComponent.cpp
++++ b/src/Internet/Logging/MQTTComponent/MQTTComponent.cpp
+@@ -125,6 +125,7 @@
+ 
+ //////////////////////////////////////////////////////////////////////////////////////////////////////
+ bool MQTTComponent::publishMessage(const char* topic, const char* message, bool retain, int qos){
++    if (!allowPublishAttempt()) return false;
+     FUNCTION_START;
+ 
+     // Make sure the module is initialized
+@@ -142,7 +143,10 @@
+             mqttClient.println(message);
+ 
+             // Check to see if we are actually closing messages properly
+-            if(mqttClient.endMessage() != 1){
++            onPublishSendStart();
++            const bool sent = mqttClient.endMessage() == 1;
++            onPublishSendEnd(sent);
++            if(!sent){
+                 ERROR(F("Failed to close message!"));
+                 FUNCTION_END;
+                 return false;
+@@ -272,4 +276,4 @@
+             return "UNKNOWN_ERROR";
+     }
+ }
+-//////////////////////////////////////////////////////////////////////////////////////////////////////
+\ No newline at end of file
++//////////////////////////////////////////////////////////////////////////////////////////////////////
+diff --git a/src/Internet/Logging/MQTTComponent/MQTTComponent.h b/src/Internet/Logging/MQTTComponent/MQTTComponent.h
+--- a/src/Internet/Logging/MQTTComponent/MQTTComponent.h
++++ b/src/Internet/Logging/MQTTComponent/MQTTComponent.h
+@@ -7,6 +7,7 @@
+ 
+ #define MAX_JSON_SIZE 2000                // The maximum length of an MQTT message
+ #define MAX_TOPIC_LENGTH 64                // The maximum length of a topic string
++#define LOOM_MQTT_PUBLISH_TEST_HOOKS 1
+ 
+ /**
+  * MQTT Abstraction class that provides basic MQTT communciation functionality
+@@ -49,6 +50,11 @@
+          * @return The status of the publish attempt
+         */
+         bool publishMessage(const char* topic, const char* message, bool retain = false, int qos = 1);
++
++        // Optional hooks for tests of the real publish/retry path.
++        virtual bool allowPublishAttempt() { return true; }
++        virtual void onPublishSendStart() {}
++        virtual void onPublishSendEnd(bool) {}
+ 
+         /**
+          * Subscribe to a given topic to get the retained message and then immediately unsubscribe
+@@ -139,4 +145,4 @@
+ 
+         int keep_alive = 60000;                     // How long the broker should keep the connection open, defaults to a minute
+         int maxRetries = 4;                         // How many times we want to retry the connection
+-};
+\ No newline at end of file
++};
