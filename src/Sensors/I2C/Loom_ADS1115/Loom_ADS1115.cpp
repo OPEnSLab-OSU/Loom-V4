@@ -189,6 +189,25 @@ bool Loom_ADS1115::setAnalogChannelMask(uint8_t mask) {
     validAnalogMask = 0; // New channels need fresh measurements, even if toggled between cycles.
     return true;
 }
+
+bool Loom_ADS1115::setDataRate(uint16_t samplesPerSecond) {
+    switch (samplesPerSecond) {
+        case 8: conversionRate = RATE_ADS1115_8SPS; break;
+        case 16: conversionRate = RATE_ADS1115_16SPS; break;
+        case 32: conversionRate = RATE_ADS1115_32SPS; break;
+        case 64: conversionRate = RATE_ADS1115_64SPS; break;
+        case 128: conversionRate = RATE_ADS1115_128SPS; break;
+        case 250: conversionRate = RATE_ADS1115_250SPS; break;
+        case 475: conversionRate = RATE_ADS1115_475SPS; break;
+        case 860: conversionRate = RATE_ADS1115_860SPS; break;
+        default: return false;
+    }
+    // Allow for a rate 10% below nominal, single-shot startup and bus overhead.
+    const uint32_t minRateTenths = 9UL * samplesPerSecond;
+    const uint32_t allowanceMs = (10000UL + minRateTenths - 1) / minRateTenths + 15;
+    conversionTimeoutMs = static_cast<uint16_t>(allowanceMs > 25 ? allowanceMs : 25);
+    return true;
+}
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -229,7 +248,7 @@ bool Loom_ADS1115::readConversion(uint16_t mux, int16_t &value) {
         return false; // Starting while busy can be ignored; never call the old result a new sample.
     }
     const uint16_t config = ADS1X15_REG_CONFIG_OS_SINGLE | ADS1X15_REG_CONFIG_MODE_SINGLE |
-                            RATE_ADS1115_128SPS | static_cast<uint16_t>(adc_gain) | mux |
+                            conversionRate | static_cast<uint16_t>(adc_gain) | mux |
                             ADS1X15_REG_CONFIG_CQUE_1CONV;
     // Retain the Adafruit driver's ALERT/RDY behavior while checking every transfer's result.
     if (!writeRegister(ADS1X15_REG_POINTER_CONFIG, config) ||
@@ -238,11 +257,9 @@ bool Loom_ADS1115::readConversion(uint16_t mux, int16_t &value) {
         return false;
     }
 
-    // TI specifies 1/data-rate conversion time, +/-10% rate and about 25 us single-shot startup.
-    // At 128 SPS, 1/(128*0.9) + 25 us is about 8.71 ms. 25 ms is our fault timeout with margin.
     // Read the OS bit to finish early; Adafruit's blocking reader waits forever on a bad device.
     const uint32_t started = millis();
-    while (static_cast<uint32_t>(millis() - started) < 25) {
+    while (static_cast<uint32_t>(millis() - started) < conversionTimeoutMs) {
         if (!readRegister(ADS1X15_REG_POINTER_CONFIG, status) ||
             (status & ~ADS1X15_REG_CONFIG_OS_MASK) != (config & ~ADS1X15_REG_CONFIG_OS_MASK)) {
             return false;

@@ -50,8 +50,8 @@ bool probeMS5803(const byte address) {
 } // namespace
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-Loom_MS5803::Loom_MS5803(Manager &man, byte address, bool useMux)
-    : I2CDevice("MS5803"), manInst(&man), inst(address, 512) {
+Loom_MS5803::Loom_MS5803(Manager &man, byte address, bool useMux, uint16_t oversampling)
+    : I2CDevice("MS5803"), manInst(&man), inst(address, oversampling) {
     module_address = address;
 
     if (!useMux) {

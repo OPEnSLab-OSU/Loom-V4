@@ -288,18 +288,31 @@ bool SDManager::writeHeaders(Print &output) {
         checked.print(F("ID,,"));
     }
 
-    // If there is a key that contains timestamp data when need to include that separately
-    if (document.containsKey("timestamp")) {
-        checked.print(F("timestamp,,"));
+    const bool hasTimestamp = document.containsKey("timestamp");
+    if (hasTimestamp && (csvUtcTimestamp || csvLocalTimestamp)) {
+        checked.print(F("timestamp,"));
+        if (csvUtcTimestamp && csvLocalTimestamp) checked.print(',');
     }
 
     JsonArray contentsArray = document["contents"].as<JsonArray>();
     for (JsonVariant v : contentsArray) {
         const JsonString module = v.as<JsonObject>()["module"].as<JsonString>();
+        const JsonObject data = v.as<JsonObject>()["data"].as<JsonObject>();
+        size_t fieldCount = data.size();
+        if (csvFieldFilter != nullptr) {
+            fieldCount = 0;
+            for (JsonPair keyValue : data) {
+                if (csvFieldFilter(module.c_str(), keyValue.key().c_str())) {
+                    ++fieldCount;
+                }
+            }
+            if (fieldCount == 0) {
+                continue;
+            }
+        }
         if (!loomCsv::writeText(checked, module.c_str(), module.size())) {
             return false;
         }
-        size_t fieldCount = v.as<JsonObject>()["data"].as<JsonObject>().size();
         while (fieldCount > 0) {
             checked.print(',');
             --fieldCount;
@@ -314,12 +327,15 @@ bool SDManager::writeHeaders(Print &output) {
     if (csvIdentityColumns) {
         checked.print(F("name,instance,"));
     }
-    if (document.containsKey("timestamp")) {
-        checked.print(F("time_utc,time_local,"));
-    }
+    if (hasTimestamp && csvUtcTimestamp) checked.print(F("time_utc,"));
+    if (hasTimestamp && csvLocalTimestamp) checked.print(F("time_local,"));
     for (JsonVariant v : contentsArray) {
+        const JsonString module = v.as<JsonObject>()["module"].as<JsonString>();
         for (JsonPair keyValue : v.as<JsonObject>()["data"].as<JsonObject>()) {
             const JsonString key = keyValue.key();
+            if (csvFieldFilter != nullptr && !csvFieldFilter(module.c_str(), key.c_str())) {
+                continue;
+            }
             if (!loomCsv::writeText(checked, key.c_str(), key.size())) {
                 return false;
             }
@@ -469,12 +485,14 @@ SDWriteStatus SDManager::logCsv(DateTime currentTime) {
 
     JsonObject document = manInst->getDocument().as<JsonObject>();
 
-    // If there is a key that contains timestamp data when need to include that separately
-    if (document.containsKey("timestamp")) {
+    const bool hasTimestamp = document.containsKey("timestamp");
+    if (hasTimestamp && csvUtcTimestamp) {
         fieldsComplete =
             writeCsvTimestamp(row, document["timestamp"]["time_utc"].as<JsonString>()) &&
             fieldsComplete;
         row.print(',');
+    }
+    if (hasTimestamp && csvLocalTimestamp) {
         fieldsComplete =
             writeCsvTimestamp(row, document["timestamp"]["time_local"].as<JsonString>()) &&
             fieldsComplete;
@@ -485,8 +503,11 @@ SDWriteStatus SDManager::logCsv(DateTime currentTime) {
     JsonArray contentsArray = document["contents"].as<JsonArray>();
 
     for (JsonVariant v : contentsArray) {
-
+        const JsonString module = v.as<JsonObject>()["module"].as<JsonString>();
         for (JsonPair keyValue : v.as<JsonObject>()["data"].as<JsonObject>()) {
+            if (csvFieldFilter != nullptr && !csvFieldFilter(module.c_str(), keyValue.key().c_str())) {
+                continue;
+            }
             fieldsComplete = writeCsvJsonValue(row, keyValue.value()) && fieldsComplete;
             row.print(',');
         }

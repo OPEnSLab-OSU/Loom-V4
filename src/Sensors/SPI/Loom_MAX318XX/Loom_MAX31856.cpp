@@ -3,8 +3,10 @@
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 Loom_MAX31856::Loom_MAX31856(Manager &man, int chip_select, int samples, int mosi, int miso,
-                             int sclk)
-    : Module("MAX31856"), manInst(&man), num_samples(samples > 0 ? samples : 1) {
+                             int sclk, max31856_thermocoupletype_t thermocoupleType,
+                             max31856_noise_filter_t noiseFilter)
+    : Module("MAX31856"), manInst(&man), num_samples(samples > 0 ? samples : 1),
+      thermocoupleType(thermocoupleType), noiseFilter(noiseFilter) {
     if (mosi >= 0 && miso >= 0 && sclk >= 0) {
         maxthermo = new Adafruit_MAX31856(chip_select, mosi, miso, sclk);
     } else {
@@ -23,9 +25,18 @@ void Loom_MAX31856::initialize() {
     } else {
         LOG(F("Successfully initialized thermocouple."));
     }
-    maxthermo->setThermocoupleType(MAX31856_TCTYPE_K);
+    maxthermo->setThermocoupleType(thermocoupleType);
+    if (noiseFilter != MAX31856_NOISE_FILTER_60HZ) {
+        maxthermo->setNoiseFilter(noiseFilter);
+    }
 }
 ////////////////////////////////////////////////////////////////////////////////////////////////////
+
+void Loom_MAX31856::power_up() {
+    if (thermocoupleType != MAX31856_TCTYPE_K || noiseFilter != MAX31856_NOISE_FILTER_60HZ) {
+        initialize();
+    }
+}
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 void Loom_MAX31856::measure() {

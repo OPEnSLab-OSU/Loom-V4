@@ -79,6 +79,17 @@ class SDManager : public Module {
      * Device identity stays in JSON/upload batches and the existing serial-number preamble. */
     void setCsvIdentityColumns(bool enabled = true) { csvIdentityColumns = enabled; }
 
+    /** Select the RTC columns written to CSV. The JSON packet retains both timestamps. */
+    void setCsvTimestampColumns(bool utc, bool local) {
+        csvUtcTimestamp = utc;
+        csvLocalTimestamp = local;
+    }
+
+    // Optionally select fields for CSV only. Use a deterministic function so header and row
+    // selection agree. Device identity, RTC timestamps, checksums and upload packets are unchanged.
+    using CsvFieldFilter = bool (*)(const char *module, const char *key);
+    void setCsvFieldFilter(CsvFieldFilter filter) { csvFieldFilter = filter; }
+
     /**
      * Read the contents of a given file on the SD card and return them as a string
      *
@@ -254,6 +265,9 @@ class SDManager : public Module {
     SDLogResult lastLogResult;
     bool csvChecksums = false;
     bool csvIdentityColumns = true; // Keep existing CSV bytes unless the sketch opts out.
+    bool csvUtcTimestamp = true;
+    bool csvLocalTimestamp = true;
+    CsvFieldFilter csvFieldFilter = nullptr;
     uint32_t lastChecksumDay = 0;
     uint32_t lastLogPacket = 0;
 

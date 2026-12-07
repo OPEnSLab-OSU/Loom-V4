@@ -6,8 +6,9 @@ InterruptCallbackFunction Loom_MMA8451::isr;
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 Loom_MMA8451::Loom_MMA8451(Manager &man, int addr, bool useMux, mma8451_range_t range, int intPin,
-                           uint8_t sensitivity)
-    : I2CDevice("MMA8451"), manInst(&man), range(range), address(addr), sensitivity(sensitivity) {
+                           uint8_t sensitivity, mma8451_dataRate_t dataRate)
+    : I2CDevice("MMA8451"), manInst(&man), range(range), address(addr), sensitivity(sensitivity),
+      dataRate(dataRate) {
     module_address = addr;
     interruptPin = intPin;
 
@@ -29,6 +30,9 @@ void Loom_MMA8451::initialize() {
     } else {
         LOG(F("Successfully initialized MMA8451!"));
         mma.setRange(range);
+        if (dataRate != MMA8451_DATARATE_800_HZ) {
+            mma.setDataRate(dataRate);
+        }
         moduleInitialized = true;
         needsReinit = false;
     }
@@ -140,6 +144,9 @@ void Loom_MMA8451::package() {
 void Loom_MMA8451::power_up() {
     if (moduleInitialized) {
         mma.setRange(range);
+        if (dataRate != MMA8451_DATARATE_800_HZ) {
+            mma.setDataRate(dataRate);
+        }
     }
 }
 ////////////////////////////////////////////////////////////////////////////////////////////////////

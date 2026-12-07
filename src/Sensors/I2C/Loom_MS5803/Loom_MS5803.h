@@ -32,7 +32,8 @@ class Loom_MS5803 : public I2CDevice {
 
     void power_up() override;
 
-    Loom_MS5803(Manager &man, byte address = 0x77, bool useMux = false);
+    Loom_MS5803(Manager &man, byte address = 0x77, bool useMux = false,
+                uint16_t oversampling = 512);
 
     /**
      * Get the temperature reading

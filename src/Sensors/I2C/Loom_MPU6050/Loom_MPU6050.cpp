@@ -2,8 +2,10 @@
 #include "Logger.h"
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-Loom_MPU6050::Loom_MPU6050(Manager &man, bool useMux, const bool autoCalibrate)
-    : I2CDevice("MPU6050"), manInst(&man), mpu(Wire), autoCali(autoCalibrate) {
+Loom_MPU6050::Loom_MPU6050(Manager &man, bool useMux, const bool autoCalibrate,
+                           uint8_t lowPassFilter, uint8_t sampleRateDivider)
+    : I2CDevice("MPU6050"), manInst(&man), mpu(Wire), autoCali(autoCalibrate),
+      lowPassFilter(lowPassFilter <= 6 ? lowPassFilter : 0), sampleRateDivider(sampleRateDivider) {
     if (!useMux) {
         manInst->registerModule(this);
     }
@@ -14,6 +16,7 @@ Loom_MPU6050::Loom_MPU6050(Manager &man, bool useMux, const bool autoCalibrate)
 void Loom_MPU6050::initialize() {
     Wire.begin();
     mpu.begin();
+    configureSampling();
 
     // If we want to auto calibrate the gyro on initialize
     if (autoCali) {
@@ -22,6 +25,17 @@ void Loom_MPU6050::initialize() {
 
     LOG(F("Successfully initialized sensor!"));
 }
+
+void Loom_MPU6050::configureSampling() {
+    if (lowPassFilter == 0 && sampleRateDivider == 0) {
+        return; // Driver defaults are already set in begin().
+    }
+    // RM-MPU-6000A-00, registers 25 and 26. Leave the driver's fixed scaling alone.
+    mpu.writeMPU6050(MPU6050_CONFIG, lowPassFilter);
+    mpu.writeMPU6050(MPU6050_SMPLRT_DIV, sampleRateDivider);
+}
+
+void Loom_MPU6050::power_up() { configureSampling(); }
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 /*

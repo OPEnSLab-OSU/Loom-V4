@@ -47,6 +47,19 @@ int main() {
     assert(isnan(sensor.getAnalog(2)));
 
     resetBus();
+    Manager slowManager;
+    Loom_ADS1115 slowSensor(slowManager);
+    slowSensor.initialize();
+    assert(slowSensor.setAnalogChannelMask(1));
+    assert(slowSensor.setDataRate(8));
+    assert(!slowSensor.setDataRate(100));
+    Wire.busyReads = 130;
+    Wire.samples = {320};
+    slowSensor.measure();
+    assert((Wire.registers[1] & 0x00E0U) == RATE_ADS1115_8SPS);
+    assert(slowSensor.getAnalog(1) == 320 && now == 130);
+
+    resetBus();
     Manager diffManager;
     Loom_ADS1115 differential(diffManager, 0x48, false, false, true);
     differential.initialize();

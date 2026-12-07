@@ -9,6 +9,8 @@ struct FakeWire {
     std::array<uint16_t, 4> registers = {{0, 0x8583, 0, 0}};
     std::vector<uint8_t> transmit;
     std::vector<int16_t> samples;
+    std::vector<uint8_t> response;
+    std::vector<uint16_t> commands;
     size_t sample = 0;
     size_t writeCalls = 0, endCalls = 0, requestCalls = 0;
     size_t failWrite = SIZE_MAX, failEnd = SIZE_MAX, failRequest = SIZE_MAX;
@@ -30,6 +32,12 @@ struct FakeWire {
         if (endCalls++ == failEnd || !connected) {
             return 4;
         }
+        if (!response.empty()) {
+            if (transmit.size() == 2) {
+                commands.push_back(uint16_t((uint16_t(transmit[0]) << 8) | transmit[1]));
+            }
+            return 0;
+        }
         if (!transmit.empty()) {
             pointer = transmit[0];
         }
@@ -46,6 +54,10 @@ struct FakeWire {
     uint8_t requestFrom(uint8_t, uint8_t length) {
         if (requestCalls++ == failRequest) {
             return 1;
+        }
+        if (!response.empty()) {
+            readByte = 0;
+            return static_cast<uint8_t>(response.size());
         }
         reply = registers[pointer];
         if (pointer == 1 && active) {
@@ -66,6 +78,11 @@ struct FakeWire {
         readByte = 0;
         return length;
     }
-    int read() { return readByte++ == 0 ? reply >> 8 : reply & 0xFF; }
+    int read() {
+        if (!response.empty()) {
+            return readByte < response.size() ? response[readByte++] : -1;
+        }
+        return readByte++ == 0 ? reply >> 8 : reply & 0xFF;
+    }
 };
 extern FakeWire Wire;

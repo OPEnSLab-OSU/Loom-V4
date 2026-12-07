@@ -65,6 +65,8 @@ class Loom_ADS1115 : public I2CDevice {
     bool setAnalogChannelMask(uint8_t mask);
     // Keep raw counts and optionally omit the duplicate voltage columns. Defaults to true.
     void setOutputVoltages(bool enabled) { outputVoltages = enabled; };
+    // Conversion rate in samples per second. Unsupported rates leave the current setting intact.
+    bool setDataRate(uint16_t samplesPerSecond);
 
   private:
     Manager *manInst;     // Instance of the manager
@@ -80,6 +82,8 @@ class Loom_ADS1115 : public I2CDevice {
         0; // Validity is separate from signed ADC values: every int16 is usable.
     uint8_t validDiffMask = 0;
     bool outputVoltages = true;
+    uint16_t conversionRate = RATE_ADS1115_128SPS;
+    uint16_t conversionTimeoutMs = 25;
 
     bool writeRegister(uint8_t reg, uint16_t value);
     bool readRegister(uint8_t reg, uint16_t &value);

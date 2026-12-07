@@ -51,7 +51,8 @@ class Loom_MMA8451 : public I2CDevice {
      */
     Loom_MMA8451(Manager &man, int addr = 0x1D, bool useMux = false,
                  mma8451_range_t range = MMA8451_RANGE_2_G, int interruptPin = -1,
-                 uint8_t sensitivity = 0x10);
+                 uint8_t sensitivity = 0x10,
+                 mma8451_dataRate_t dataRate = MMA8451_DATARATE_800_HZ);
 
     /**
      * Get the X Acceleration
@@ -87,6 +88,7 @@ class Loom_MMA8451 : public I2CDevice {
     mma8451_range_t range;      // Range of the sensor
     int address;                // I2C address
     uint8_t sensitivity = 0x10; // Sensitivity of detection
+    mma8451_dataRate_t dataRate;
 
     static int interruptPin;              // Interrupt pin on movement; -1 disables the interrupt
     static InterruptCallbackFunction isr; // ISR to call when the interrupt is triggered

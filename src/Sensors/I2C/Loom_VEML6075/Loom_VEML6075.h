@@ -24,7 +24,7 @@ class Loom_VEML6075 : public I2CDevice {
     // Manager controlled functions
     void measure() override;
     void initialize() override;
-    void power_up() override {};
+    void power_up() override;
     void power_down() override {};
     void package() override;
 
@@ -34,7 +34,9 @@ class Loom_VEML6075 : public I2CDevice {
      * @param man Reference to the manager that is used to universally package all data
      * @param address I2C address that is assigned to the sensor
      */
-    Loom_VEML6075(Manager &man, int address = 0x10, bool useMux = false);
+    Loom_VEML6075(Manager &man, int address = 0x10, bool useMux = false,
+                  veml6075_integrationtime_t integrationTime = VEML6075_100MS,
+                  bool highDynamic = false);
 
     /**
      * Get Ultraviolet-A value
@@ -54,6 +56,8 @@ class Loom_VEML6075 : public I2CDevice {
   private:
     Manager *manInst;       // Instance of the manager
     Adafruit_VEML6075 veml; // Adafruit VENL6075 Sensor Object
+    veml6075_integrationtime_t integrationTime;
+    bool highDynamic;
     float UVA = 0.0f;       // Ultraviolet-A value (315nm - 400nm)
     float UVB = 0.0f;       // Ultraviolet-B value (280nm - 315nm)
     float UVI = 0.0f;       // Ultraviolet Index value

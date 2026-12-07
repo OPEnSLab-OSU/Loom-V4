@@ -27,7 +27,7 @@ foreach ($test in $tests) {
     $testObj = Join-Path $buildDir ($test.BaseName + '.obj')
     $log = Join-Path $buildDir ($test.BaseName + '.log')
     $fakeIncludes = ''
-    if ($test.BaseName -in @('test_ads1115', 'test_ads1232', 'test_analog', 'test_reed_anemometer', 'test_sen66_startup', 'test_df_gas_retained')) {
+    if ($test.BaseName -in @('test_ads1115', 'test_ads1232', 'test_analog', 'test_reed_anemometer', 'test_sen66_startup', 'test_df_gas_retained', 'test_sht31')) {
         $fakeIncludes = '/I"' + (Join-Path $sourceDir 'sensor_fakes') + '" /I"' + $jsonIncludes + '"'
     } elseif ($test.BaseName -eq 'test_mongo_batch') {
         $fakeIncludes = '/I"' + (Join-Path $sourceDir 'mongo_fakes') + '" /I"' + (Join-Path $sourceDir 'mqtt_fakes') + '" /I"' + $jsonIncludes + '"'

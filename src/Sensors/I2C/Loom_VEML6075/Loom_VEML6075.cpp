@@ -2,8 +2,10 @@
 #include "Logger.h"
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-Loom_VEML6075::Loom_VEML6075(Manager &man, int address, bool useMux)
-    : I2CDevice("VEML6075"), manInst(&man), veml() {
+Loom_VEML6075::Loom_VEML6075(Manager &man, int address, bool useMux,
+                              veml6075_integrationtime_t integrationTime, bool highDynamic)
+    : I2CDevice("VEML6075"), manInst(&man), veml(), integrationTime(integrationTime),
+      highDynamic(highDynamic) {
     module_address = address;
 
     // Register the module with the manager
@@ -16,7 +18,7 @@ Loom_VEML6075::Loom_VEML6075(Manager &man, int address, bool useMux)
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 void Loom_VEML6075::initialize() {
     FUNCTION_START;
-    if (!veml.begin()) {
+    if (!veml.begin(integrationTime, highDynamic)) {
         ERROR(F("Failed to initialize VEML6075! Check connections and try again..."));
         moduleInitialized = false;
     } else {
@@ -27,6 +29,14 @@ void Loom_VEML6075::initialize() {
     FUNCTION_END;
 }
 ////////////////////////////////////////////////////////////////////////////////////////////////////
+
+void Loom_VEML6075::power_up() {
+    if (moduleInitialized && (integrationTime != VEML6075_100MS || highDynamic)) {
+        // Reuse the initialized bus objects. begin() allocates new driver objects.
+        veml.setIntegrationTime(integrationTime);
+        veml.setHighDynamic(highDynamic);
+    }
+}
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 void Loom_VEML6075::measure() {
