@@ -1,11 +1,11 @@
 #pragma once
 
-// GSM Model Number
-//#define TINY_GSM_MODEM_UBLOX
+// Legacy TinyGsm aliases remain SARA-R4. Loom selects its own modem per instance.
 #define TINY_GSM_MODEM_SARAR4
 
 #include "Loom_Manager.h"
 #include "../NetworkComponent.h"
+#include "Loom_LTE_Modem.h"
 #include <TinyGsmClient.h>
 #include <functional>
 
@@ -29,7 +29,7 @@ class Loom_LTE : public NetworkComponent{
         /* These aren't used with the Wifi manager */
         void measure() override {};
         // returns if the LTE board ever actually connected to the internet during powerup
-        bool isConnected() override { return modem.isGprsConnected(); };
+        bool isConnected() override { return modem->isGprsConnected(); };
 
     public:
 
@@ -40,6 +40,8 @@ class Loom_LTE : public NetworkComponent{
          * @param user Username to use
          * @param pass Password to use
          * @param powerPin Pin used to power the device
+         * @param resetPin Optional OPEnS SARA-R5 reset GPIO; -1 leaves reset external
+         * @param modemType LTE driver; SIM7090 takes power and reset from its carrier board
          */
         Loom_LTE(
             Manager& man,
@@ -47,14 +49,20 @@ class Loom_LTE : public NetworkComponent{
             const char* user,
             const char* pass,
             const int powerPin = A5,
-            LTE_VERSION version = SPARKFUN
+            LTE_VERSION version = SPARKFUN,
+            const int resetPin = -1,
+            LTE_MODEM modemType = LTE_MODEM::SARA_R4
         );
 
         /**
          * Construct a new LTE instance assuming credentials will be pulled from an SD card
          * @param man Reference to the manager
          */
-        Loom_LTE(Manager& man);
+        explicit Loom_LTE(Manager& man, LTE_MODEM modemType = LTE_MODEM::SARA_R4);
+
+        ~Loom_LTE();
+        Loom_LTE(const Loom_LTE&) = delete;
+        Loom_LTE& operator=(const Loom_LTE&) = delete;
 
         // Initialize the device and connect to the network
         void initialize() override;
@@ -131,14 +139,7 @@ class Loom_LTE : public NetworkComponent{
         Client* getClient() override;
 
         /* Restart the modem */
-        void restartModem() {
-            TIMER_RESET;
-            modem.poweroff();
-            delay(3000);
-            modem.restart();
-            delay(1000);
-            TIMER_RESET;
-        };
+        void restartModem();
 
         /**
          * Convert an IP address to a string
@@ -160,14 +161,14 @@ class Loom_LTE : public NetworkComponent{
 
         Manager* manInst;                   // Instance of the manager
 
-        char APN[100];                         // LTE Network Name
-        char gprsUser[100];                    // GPRS Username
-        char gprsPass[100];                    // GPRS Password
+        char APN[100] = {};                    // LTE Network Name
+        char gprsUser[100] = {};               // GPRS Username
+        char gprsPass[100] = {};               // GPRS Password
 
         int powerPin = A5;                  // Analog pin to power the LTE board
-
-        TinyGsm modem;                      // LTE Modem
-        TinyGsmClient client;               // LTE Client
+        int resetPin = -1;
+        const LTE_MODEM modemType;
+        Loom_LTE_Modem* const modem;
 
         bool firstInit = true;              // First time it was initialized
         Loom_BatchSD* batch_sd = nullptr;   // If we are using batch publish

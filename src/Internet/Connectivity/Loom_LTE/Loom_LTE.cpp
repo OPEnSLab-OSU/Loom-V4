@@ -2,29 +2,44 @@
 #include "Logger.h"
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////
-Loom_LTE::Loom_LTE(Manager& man, const char* apn, const char* user, const char* pass, const int pin, LTE_VERSION version) : NetworkComponent("LTE"), manInst(&man), modem(SerialAT), client(modem){
-    strncpy(this->APN, apn, 100);
-    strncpy(this->gprsUser, user, 100);
-    strncpy(this->gprsPass, pass, 100);
-    this->powerPin = pin;
-
-
-    lteBoardVersion = version;
+Loom_LTE::Loom_LTE(Manager& man, const char* apn, const char* user, const char* pass,
+                   const int pin, LTE_VERSION version, const int resetPin, LTE_MODEM modemType)
+    : NetworkComponent("LTE"), lteBoardVersion(version), manInst(&man), powerPin(pin),
+      resetPin(resetPin), modemType(modemType), modem(createLteModem(modemType, SerialAT)) {
+    strncpy(APN, apn ? apn : "", sizeof(APN) - 1);
+    strncpy(gprsUser, user ? user : "", sizeof(gprsUser) - 1);
+    strncpy(gprsPass, pass ? pass : "", sizeof(gprsPass) - 1);
     manInst->registerModule(this);
 }
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////
-Loom_LTE::Loom_LTE(Manager& man) : NetworkComponent("LTE"), manInst(&man), modem(SerialAT), client(modem){
-    manInst->registerModule(this);
-
-    // Not initialized because we don't actually know what to connect to yet
+Loom_LTE::Loom_LTE(Manager& man, LTE_MODEM modemType)
+    : Loom_LTE(man, "", "", "", A5, modemType == LTE_MODEM::SARA_R5 ? OPENS : SPARKFUN,
+               -1, modemType) {
     moduleInitialized = false;
 }
+
+Loom_LTE::~Loom_LTE() { delete modem; }
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 void Loom_LTE::powerBoardOn(){
+    if (modemType == LTE_MODEM::SIM7090 || powerPin < 0) return;
+    if (modemType == LTE_MODEM::SARA_R5) {
+        // OPEnS drives PWR_ON through an active-high MOSFET.
+        const bool opensBoard = lteBoardVersion == OPENS;
+        digitalWrite(powerPin, opensBoard ? HIGH : LOW);
+        pinMode(powerPin, OUTPUT);
+        delay(1200);
+        if (opensBoard) {
+            digitalWrite(powerPin, LOW);
+        } else {
+            pinMode(powerPin, INPUT);
+        }
+        delay(10000);
+        return;
+    }
 
     // Handle powering on the parkfun board
     if(lteBoardVersion == SPARKFUN){
@@ -66,18 +81,13 @@ void Loom_LTE::powerBoardOff(){
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 void Loom_LTE::initialize(){
     FUNCTION_START;
-    char output[OUTPUT_SIZE];
-    // Set the pin to output so we can write to it
-    pinMode(powerPin, INPUT);
+    if (modemType != LTE_MODEM::SIM7090 && powerPin >= 0) pinMode(powerPin, INPUT);
 
     // Start up the module
     power_up();
 
-    // Get the modem info
-    char const* modemInfo = modem.getModemName().c_str();
-
-    // If no LTE shield is found we should not initialize the module
-    if(modemInfo == NULL){
+    // Retain the R4 identity check. Newer modems report AT readiness in power_up().
+    if (modemType == LTE_MODEM::SARA_R4 && modem->getModemName().c_str() == nullptr) {
         ERROR(F("LTE shield not detected! This can also be triggered if there isn't a SIM card in the board"));
         currState = LTEState::ERROR;
         moduleInitialized = false;
@@ -120,17 +130,21 @@ void Loom_LTE::power_up(){
     if(currState == LTEState::OFF){
         LOG(F("Powering up GPRS Modem. This should take about 10 seconds..."));
         TIMER_DISABLE;
-        // Power on whatever the currently used LTE board is
-        powerBoardOn();
-
-        // Delay an additional one second to allow communication to open up
-        SerialAT.begin(9600);
-        delay(1000);
+        if (modemType == LTE_MODEM::SARA_R4) {
+            powerBoardOn();
+            SerialAT.begin(9600);
+            delay(1000);
+        } else {
+            moduleInitialized = false;
+            SerialAT.begin(115200);
+            // An already-awake R5 must not receive another PWR_ON pulse.
+            if (modemType == LTE_MODEM::SARA_R5 && !modem->testAT(1000)) powerBoardOn();
+        }
         bool init = false;
         for(int retries = 1; retries < 6; retries++){
             snprintf(output, OUTPUT_SIZE, "Attempt %d of powering on modem", retries);
             LOG(output);
-            if(modem.init()){
+            if(modem->init()){
                 init = true;
                 break;
             }
@@ -139,8 +153,10 @@ void Loom_LTE::power_up(){
         if(init){
             LOG(F("Powering up complete!"));
             currState = LTEState::DISCONNECTED;
+            if (modemType != LTE_MODEM::SARA_R4) moduleInitialized = true;
         }else{
             ERROR(F("LTE Board did not power on. Attempting reset"));
+            if (modemType != LTE_MODEM::SARA_R4) currState = LTEState::ERROR;
             reset();
         }
         TIMER_ENABLE;
@@ -154,11 +170,11 @@ void Loom_LTE::power_up(){
             LOG(output);
 
             // Signal Quality
-            snprintf(output, OUTPUT_SIZE, "Signal State: %i", modem.getSignalQuality());
+            snprintf(output, OUTPUT_SIZE, "Signal State: %i", modem->getSignalQuality());
             LOG(output);
 
             // Log IP address
-            ipToString(modem.localIP(), ip);
+            ipToString(modem->localIP(), ip);
             snprintf(output, OUTPUT_SIZE, "Device IP Address: %s", ip);
             LOG(output);
             
@@ -192,6 +208,12 @@ void Loom_LTE::power_down(){
     getDiagnostics();
 
     if(!diagnostics.modemResponsive){
+        if (modemType != LTE_MODEM::SARA_R4) {
+            ERROR(F("Modem unresponsive; power state unknown."));
+            currState = LTEState::ERROR;
+            moduleInitialized = false;
+            return;
+        }
         LOG(F("Modem is currently unresponsive, forcing power off"));
         powerBoardOff();
         LOG(F("Forcefull shutdown successfull"));
@@ -202,10 +224,17 @@ void Loom_LTE::power_down(){
     if(diagnostics.connected){
         disconnect();
     }
-    if(modem.poweroff()){
+    if(modem->poweroff()){
         LOG("LTE powered off successfully");
         currState = LTEState::OFF;
+        if (modemType != LTE_MODEM::SARA_R4) moduleInitialized = false;
     } else {
+        if (modemType != LTE_MODEM::SARA_R4) {
+            ERROR(F("Modem shutdown was not acknowledged; power state unknown."));
+            currState = LTEState::ERROR;
+            moduleInitialized = false;
+            return;
+        }
         LOG("LTE did not power off gracefully... Turning board off forcefully");
         powerBoardOff();
         currState = LTEState::OFF;
@@ -219,12 +248,22 @@ void Loom_LTE::reset(){
     FUNCTION_START;
     TIMER_DISABLE;
     LOG("Attempting LTE recovery. This may take up to 5 seconds.");
+    if (modemType != LTE_MODEM::SARA_R4) {
+        if (modem->testAT(1000) && modem->init()) {
+            currState = LTEState::DISCONNECTED;
+            moduleInitialized = true;
+        } else {
+            hard_reset();
+        }
+        TIMER_ENABLE;
+        return;
+    }
     // tells modem to leave data mode and enter command mode
     delay(1100);                  
     SerialAT.print("+++");        
     delay(1100);  
     TIMER_ENABLE;
-    if(modem.init()){
+    if(modem->init()){
         LOG("Successfully recovered");
         currState = LTEState::DISCONNECTED;
         FUNCTION_END;
@@ -246,13 +285,31 @@ void Loom_LTE::reset(){
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 void Loom_LTE::hard_reset(){
     FUNCTION_START;
+    if (modemType != LTE_MODEM::SARA_R4) {
+        SerialAT.begin(115200);
+        bool ready;
+        if (modemType == LTE_MODEM::SARA_R5 && lteBoardVersion == OPENS && resetPin >= 0) {
+            digitalWrite(resetPin, HIGH);
+            pinMode(resetPin, OUTPUT);
+            delay(250);
+            digitalWrite(resetPin, LOW);
+            delay(10000);
+            ready = modem->init();
+        } else {
+            // On an external carrier board, a silent modem needs manual recovery.
+            ready = modem->testAT(1000) && modem->restart() && modem->init();
+        }
+        moduleInitialized = ready;
+        currState = ready ? LTEState::DISCONNECTED : LTEState::ERROR;
+        return;
+    }
     powerBoardOff();
     delay(2000);
     powerBoardOn();
     delay(5000);
 
-    if (modem.testAT(1000)) {
-        if(modem.init()){
+    if (modem->testAT(1000)) {
+        if(modem->init()){
         currState = LTEState::DISCONNECTED;
         FUNCTION_END;
         return;
@@ -263,6 +320,19 @@ void Loom_LTE::hard_reset(){
     currState = LTEState::ERROR;
     FUNCTION_END;
 }
+
+void Loom_LTE::restartModem() {
+    if (modemType != LTE_MODEM::SARA_R4) {
+        hard_reset();
+        return;
+    }
+    TIMER_RESET;
+    modem->poweroff();
+    delay(3000);
+    modem->restart();
+    delay(1000);
+    TIMER_RESET;
+}
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -270,7 +340,7 @@ void Loom_LTE::package(){
     FUNCTION_START;
     if(currState == LTEState::CONNECTED){
         JsonObject json = manInst->get_data_object(getModuleName());
-        json["RSSI"] = modem.getSignalQuality();
+        json["RSSI"] = modem->getSignalQuality();
     }
     FUNCTION_END;
 }
@@ -282,7 +352,7 @@ bool Loom_LTE::connect(){
     TIMER_DISABLE;
     char output[OUTPUT_SIZE];
         currState = LTEState::REGISTERING;
-        if(!lteRegister()){
+        if(!modem->prepareRegistration(APN) || !lteRegister()){
             currState = LTEState::ERROR;
             TIMER_ENABLE;
             return false;
@@ -315,14 +385,14 @@ bool Loom_LTE::lteRegister(){
         snprintf(output, OUTPUT_SIZE, "Waiting for network - Attempt: %d", i);
         LOG(output);
 
-        if(!networkResponse && !modem.waitForNetwork()){
+        if(!networkResponse && !modem->waitForNetwork()){
             ERROR(F("No Response from network. Retrying."));
             delay(3000);
             continue;
         } else {
             networkResponse = true;
         }
-        if(!networkConnection && !modem.isNetworkConnected()){
+        if(!networkConnection && !modem->isNetworkConnected()){
             ERROR(F("No connection to network, retrying"));
             delay(3000);
             continue;
@@ -342,7 +412,7 @@ bool Loom_LTE::lteDataConnect(){
     char output[OUTPUT_SIZE];
     for(int i = 1; i < 6; i++){
         snprintf(output, OUTPUT_SIZE, "Attempting network connection - Attempt: %d", i);
-        if(!modem.gprsConnect(APN, gprsUser, gprsPass)){
+        if(!modem->gprsConnect(APN, gprsUser, gprsPass)){
             LOG(F("No data packet connection. Retrying..."));
             delay(6000);
             continue;
@@ -410,7 +480,7 @@ bool Loom_LTE::disconnect(){
     FUNCTION_START;
     bool disconnected;
 
-    if(disconnected = modem.gprsDisconnect()){
+    if(disconnected = modem->gprsDisconnect()){
         delay(200);
     }
     
@@ -422,6 +492,11 @@ bool Loom_LTE::disconnect(){
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 bool Loom_LTE::verifyConnection(){
     FUNCTION_START;
+    if (modemType != LTE_MODEM::SARA_R4 && currState != LTEState::CONNECTED) {
+        ERROR(F("LTE data is unavailable; verify modem startup, APN and registration."));
+        return false;
+    }
+    Client& client = *getClient();
     LOG(F("Attempting to verify internet connection..."));
 
     // Connect to TinyGSM's creator's website
@@ -478,9 +553,9 @@ void Loom_LTE::loadConfigFromJSON(char* json){
 
     // Check if apn is null
     if(!doc["apn"].isNull()){
-        strncpy(APN, doc["apn"].as<const char*>(), 100);
-        strncpy(gprsUser, doc["user"].as<const char*>(), 100);
-        strncpy(gprsPass, doc["pass"].as<const char*>(), 100);
+        strncpy(APN, doc["apn"] | "", sizeof(APN) - 1);
+        strncpy(gprsUser, doc["user"] | "", sizeof(gprsUser) - 1);
+        strncpy(gprsPass, doc["pass"] | "", sizeof(gprsPass) - 1);
     }
 
     // If we are supplying a different power pin then use that one
@@ -494,7 +569,7 @@ void Loom_LTE::loadConfigFromJSON(char* json){
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////
-Client* Loom_LTE::getClient() { return (Client*)&client; }
+Client* Loom_LTE::getClient() { return modem->getClient(); }
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -503,7 +578,7 @@ bool Loom_LTE::getNetworkTime(int* year, int* month, int* day, int* hour, int* m
     int tzInt = (int)*tz;
 
     // Pull the current values from the GSM
-    if(modem.getNetworkTime(year, month, day, hour, minute, second, tz)){
+    if(modem->getNetworkTime(year, month, day, hour, minute, second, tz)){
         // Create a date time object and then add the TimeZone back to get UTC time
         DateTime time = DateTime(*year, *month, *day, *hour, *minute, *second) + TimeSpan(0,((int)(*tz))*(-1),0,0);
         *year = time.year();
@@ -556,14 +631,12 @@ NetworkComponent::NetworkDiagnostics Loom_LTE::getDiagnostics(){
 
     diagnostics.modemResponsive = true;
 
-    diagnostics.signalQuality = modem.getSignalQuality();
+    diagnostics.signalQuality = modem->getSignalQuality();
   
 
-    auto registration = modem.getRegistrationStatus();
+    diagnostics.registered = modem->isNetworkConnected();
 
-    diagnostics.registered = (registration == REG_OK_HOME || registration == REG_OK_ROAMING);
-
-    diagnostics.connected = modem.isGprsConnected();
+    diagnostics.connected = modem->isGprsConnected();
 
     FUNCTION_END;
     return diagnostics;
@@ -575,14 +648,14 @@ NetworkComponent::NetworkDiagnostics Loom_LTE::getDiagnostics(){
 bool Loom_LTE::modemResponsive(){
     FUNCTION_START;
 
-    if(modem.testAT(1000)){
+    if(modem->testAT(1000)){
         FUNCTION_END;
         return true;
     }
 
     delay(250);
     FUNCTION_END;
-    return modem.testAT(1000);
+    return modem->testAT(1000);
 }
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 
