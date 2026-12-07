@@ -125,6 +125,7 @@ bool MQTTComponent::publishData(const char* topic, const char* message){
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 bool MQTTComponent::publishMessage(const char* topic, const char* message, bool retain, int qos){
+    if (!allowPublishAttempt()) return false;
     FUNCTION_START;
 
     // Make sure the module is initialized
@@ -142,7 +143,10 @@ bool MQTTComponent::publishMessage(const char* topic, const char* message, bool 
             mqttClient.println(message);
 
             // Check to see if we are actually closing messages properly
-            if(mqttClient.endMessage() != 1){
+            onPublishSendStart();
+            const bool sent = mqttClient.endMessage() == 1;
+            onPublishSendEnd(sent);
+            if(!sent){
                 ERROR(F("Failed to close message!"));
                 FUNCTION_END;
                 return false;

@@ -7,6 +7,7 @@
 
 #define MAX_JSON_SIZE 2000                // The maximum length of an MQTT message
 #define MAX_TOPIC_LENGTH 64                // The maximum length of a topic string
+#define LOOM_MQTT_PUBLISH_TEST_HOOKS 1
 
 /**
  * MQTT Abstraction class that provides basic MQTT communciation functionality
@@ -49,6 +50,11 @@ class MQTTComponent : public Module{
          * @return The status of the publish attempt
         */
         bool publishMessage(const char* topic, const char* message, bool retain = false, int qos = 1);
+
+        // Optional hooks for tests of the real publish/retry path.
+        virtual bool allowPublishAttempt() { return true; }
+        virtual void onPublishSendStart() {}
+        virtual void onPublishSendEnd(bool) {}
 
         /**
          * Subscribe to a given topic to get the retained message and then immediately unsubscribe
