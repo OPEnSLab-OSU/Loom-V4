@@ -38,9 +38,19 @@ void SDManager::writeHeaders(){
     char header1[513];
     char header2[513];
 
-    // Append the serial number to the top of the CSV file, reset the header1 array
-    snprintf_P(header1, 512, PSTR("%s\n"), manInst->get_serial_num());
-    myFile.println(header1);
+    double latitude, longitude;
+    const bool hasLocation = manInst->readLogLocation(latitude, longitude);
+
+    // Keep the unique ID on its own line. Use the next line for an optional fix.
+    myFile.print(manInst->get_serial_num());
+    myFile.write('\n');
+    if (hasLocation) {
+        myFile.print(F("GNSS,"));
+        myFile.print(latitude, 6);
+        myFile.print(',');
+        myFile.print(longitude, 6);
+    }
+    myFile.println();
 
     // Clear both arrays
     memset(header1, '\0', 512);
@@ -89,7 +99,7 @@ bool SDManager::log(DateTime currentTime){
         if(myFile){
             
             // If this file has never been written to before we need to create and write the proper headers to the file
-            if(myFile.available() <= 3){
+            if(myFile.fileSize() == 0){
                 // Set the date created timestamp of the File
                 myFile.timestamp(T_CREATE, currentTime.year(), currentTime.month(), currentTime.day(), currentTime.hour(), currentTime.minute(), currentTime.second());
                 

@@ -49,6 +49,7 @@ class Module{
         virtual void power_down() = 0;                      // Power the sensor down to prepare for sleep
 
         // Not required overrides
+        virtual bool readLogLocation(double&, double&) { return false; }
         virtual void display_data() {};                     // Called by the manager to allow OLED to display data at the same time as manager.display_data  
 
         bool moduleInitialized = true;                      // Whether or not the module initialized successfully true until set otherwise

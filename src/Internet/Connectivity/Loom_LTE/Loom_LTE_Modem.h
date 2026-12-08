@@ -24,6 +24,7 @@ public:
     virtual bool gprsDisconnect() = 0;
     virtual bool getNetworkTime(int *year, int *month, int *day, int *hour, int *minute,
                                 int *second, float *timezone) = 0;
+    virtual bool readLogLocation(double&, double&) { return false; }
     virtual Client *getClient() = 0;
 };
 

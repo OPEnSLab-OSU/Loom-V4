@@ -29,7 +29,10 @@ class Manager{
          * Registers a new sub-module to be controlled by the manager (Used on sensors so measure and package calls can all be called at once)
          * @param module Pointer to a class the inherits from Module that we want to add
          */ 
-        void registerModule(Module* module); 
+        void registerModule(Module* module);
+
+        // Read an optional location from an initialized module for a new SD log.
+        bool readLogLocation(double& latitude, double& longitude);
 
         /**
          * Get a reference to the JSON document that sensor data is stored in
