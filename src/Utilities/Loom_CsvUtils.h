@@ -37,6 +37,34 @@ template <typename Output> bool writeText(Output &output, const char *text) {
     return writeText(output, text, text ? strlen(text) : 0);
 }
 
+// Both legacy and location-aware files reserve the second record for metadata.
+// Consume only its supported forms so the next read compares the actual column layout.
+template <typename Input> bool skipLocationHeader(Input &input) {
+    constexpr char label[] = "GNSS,";
+    int value = input.read();
+    if (value == '\r') return input.read() == '\n';
+    for (size_t i = 0; i < sizeof(label) - 1; ++i) {
+        if (value != label[i]) return false;
+        value = input.read();
+    }
+    constexpr size_t maxCoordinateBytes = sizeof("-90.000000,-180.000000") - 1;
+    bool haveSeparator = false;
+    bool haveDigit = false;
+    for (size_t i = 0; i <= maxCoordinateBytes; ++i) {
+        if (value == '\r') return haveSeparator && haveDigit && input.read() == '\n';
+        if (value == ',' && haveDigit && !haveSeparator) {
+            haveSeparator = true;
+            haveDigit = false;
+        } else if (value >= '0' && value <= '9') {
+            haveDigit = true;
+        } else if (value != '-' && value != '.') {
+            return false;
+        }
+        value = input.read();
+    }
+    return false;
+}
+
 // ArduinoJson can serialize directly through this tiny writer. A JSON array/object stays in
 // one quoted CSV cell, with its JSON quotes doubled, without a temporary string or row buffer.
 template <typename Output> class QuotedJsonWriter {

@@ -295,6 +295,7 @@ class Loom_LTE : public NetworkComponent {
     bool stopGNSS();
     /** Failure leaves fix unchanged. Its UTC is the fix time; callers must check freshness. */
     bool readGNSS(loomGnss::Fix &fix);
+    bool readLogLocation(double &latitude, double &longitude) override;
 
     /**
      * Register on the cellular network and activate the APN/PDP data session.

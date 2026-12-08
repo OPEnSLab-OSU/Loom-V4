@@ -23,6 +23,10 @@ bool verify(const std::string &bytes, uint32_t expectedRows = 1) {
 int main() {
     assert(verify(headers, 0));
     assert(verify(headers + row("node,42,")));
+    const std::string locatedHeaders =
+        "serial\nGNSS,44.563776,-123.279638\r\nidentity,value,checksum\r\n,,checksum\r\n";
+    assert(verify(locatedHeaders, 0));
+    assert(verify(locatedHeaders + row("node,42,")));
     assert(verify(headers + row("node,\"a,b\"\"quoted\"\"\r\nnext line\",")));
     assert(verify(headers + row("node," + std::string(600, 'z') + ","))); // 16-bit wrap.
     assert(verify(headers + row("node,1,") + row("node,2,"), 2));

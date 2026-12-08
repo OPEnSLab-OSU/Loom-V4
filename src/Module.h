@@ -78,6 +78,8 @@ class Module {
     // Opt in only when package() can safely report unavailable values without hardware I/O.
     // This keeps intermittently powered connections from changing the CSV column layout.
     virtual bool packageWhenUnavailable() const { return false; }
+    // Optional site fix for the header of a new SD log.
+    virtual bool readLogLocation(double &, double &) { return false; }
 
     // Idle keeps Hypnos rails on. A driver may stop its fan/conversions here and restart them
     // in resume(); the default leaves hardware alone, so older drivers remain compatible.

@@ -34,14 +34,40 @@ class Sim7090Adapter : public Loom_LTE_TinyGsmAdapter<TinyGsmSim7080,
 
     bool startGNSS() override { return modem.enableGPS(); }
     bool stopGNSS() override { return modem.disableGPS(); }
+    bool getGNSSPower(bool &on) override {
+        String state;
+        if (!queryGNSS(F("+CGNSPWR?"), "+CGNSPWR:", state) ||
+            (state != "0" && state != "1")) {
+            return false;
+        }
+        on = state == "1";
+        return true;
+    }
     bool readGNSS(loomGnss::Fix &fix) override {
-        // TinyGSM owns the AT transaction. Parsing the returned CSV avoids its
-        // fixed trailing-field count, which differs between SIM70xx firmwares.
-        String raw = modem.getGPSraw();
-        if (raw.length() == 0 || raw.length() >= 256) return false;
+        // Parse only the common prefix of the CSV across SIM70xx firmwares.
+        String raw;
         char text[256];
+        if (!queryGNSS(F("+CGNSINF"), "+CGNSINF:", raw) || raw.length() >= sizeof(text)) {
+            return false;
+        }
         raw.toCharArray(text, sizeof(text));
         return loomGnss::parseSim70xx(text, fix);
+    }
+
+  private:
+    bool queryGNSS(const __FlashStringHelper *command, const char *prefix, String &response) {
+        // Keep each poll short and let TinyGSM consume the complete AT response and URCs.
+        modem.sendAT(command);
+        if (modem.waitResponse(2000UL, response) != 1) return false;
+        const int prefixStart = response.indexOf(prefix);
+        if (prefixStart < 0) return false;
+        const unsigned int start = prefixStart + strlen(prefix);
+        const int end = response.indexOf('\r', start);
+        if (end < 0) return false;
+        response.remove(end);
+        response.remove(0, start);
+        response.trim();
+        return response.length() > 0;
     }
 };
 

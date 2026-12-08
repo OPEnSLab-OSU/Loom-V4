@@ -52,7 +52,16 @@ class TestModule : public Module {
     void power_down() override { ++shutdowns; }
     bool canRemovePower() const override { return safeToRemove; }
     bool packageWhenUnavailable() const override { return reportUnavailable; }
+    bool readLogLocation(double &latitude, double &longitude) override {
+        ++locationReads;
+        if (!haveLocation) return false;
+        latitude = 44.563776;
+        longitude = -123.279638;
+        return true;
+    }
     bool slowStartup, guardAtWake = false, safeToRemove = true, reportUnavailable = false;
+    bool haveLocation = false;
+    unsigned int locationReads = 0;
     unsigned int wakes = 0, packages = 0, shutdowns = 0;
 };
 
@@ -154,4 +163,12 @@ int main() {
     offlineManager.package();
     assert(offlineConnection.packages == 1 && failedSensor.packages == 0);
     assert(!offlineConnection.moduleInitialized);
+
+    double latitude = 0.0, longitude = 0.0;
+    offlineConnection.haveLocation = true;
+    assert(!offlineManager.readLogLocation(latitude, longitude));
+    assert(offlineConnection.locationReads == 0 && failedSensor.locationReads == 0);
+    offlineConnection.moduleInitialized = true;
+    assert(offlineManager.readLogLocation(latitude, longitude));
+    assert(latitude == 44.563776 && longitude == -123.279638);
 }

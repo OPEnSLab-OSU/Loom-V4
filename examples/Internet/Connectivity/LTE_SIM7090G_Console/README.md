@@ -129,6 +129,20 @@ GPS starts only on request, and full shutdown attempts to stop the owned receive
 The console stays awake, with SD logging disabled. Hypnos RTC is not overwritten
 on every boot; `rtc sync` explicitly updates it from checked cellular UTC.
 
+## Location in Hypnos SD logs
+
+For a basic carrier connection check, use either of the standalone examples with
+its one-line modem selector. [SIM7090G](../LTE_SIM7090G/LTE_SIM7090G.ino) · [SARA-R5](../LTE_SARA_R5/LTE_SARA_R5.ino)
+
+In a sketch using `LTE_MODEM::SIM7090` and `hypnos.logToSD()`, attach the GNSS antenna
+and start a new CSV. Loom checks for a valid fix for about 45 seconds while creating
+the file. It writes `GNSS,latitude,longitude` in decimal degrees directly below the
+Feather's unique ID. If no fix arrives, Loom leaves the line blank and saves the sample.
+Loom requests GNSS power-off when it started the receiver for the file. [SIMCom GNSS AT commands](https://momoiot.co.kr/wp-content/uploads/2022/04/SIM7070_SIM7080_SIM7090-Series_AT-Command-Manual_V1.05.pdf#page=200)
+
+The CSV logger requests the fix only for an empty file. The modem powers the receiver
+when needed, then the logger writes the location above the column headers. [CSV header writer](../../../../src/Hardware/Loom_Hypnos/SDManager.cpp#L452) · [SIM7090G acquisition](../../../../src/Internet/Connectivity/Loom_LTE/Loom_LTE_GNSS.cpp#L102)
+
 ## Commands
 
 | Command | Behavior |

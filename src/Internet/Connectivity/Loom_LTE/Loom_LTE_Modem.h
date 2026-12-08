@@ -47,6 +47,7 @@ class Loom_LTE_Modem {
     virtual Client *getClient() = 0;
     virtual bool startGNSS() { return false; }
     virtual bool stopGNSS() { return false; }
+    virtual bool getGNSSPower(bool &) { return false; }
     virtual bool readGNSS(loomGnss::Fix &) { return false; }
 };
 

@@ -98,3 +98,34 @@ bool Loom_LTE::readGNSS(loomGnss::Fix &fix) {
     return received;
 }
 ////////////////////////////////////////////////////////////////////////////////////////////////////
+
+bool Loom_LTE::readLogLocation(double &latitude, double &longitude) {
+    if (!isSim7090() || !powerMayBeOn || !moduleInitialized) return false;
+
+    // Allow a bounded cold acquisition without changing the sketch's watchdog setting.
+    LoomWatchdogPause watchdogPause;
+    bool alreadyOn = false;
+    if (!modem->getGNSSPower(alreadyOn)) return false;
+    gnssState = alreadyOn ? GnssState::RUNNING : GnssState::OFF;
+    if (!alreadyOn && !startGNSS()) {
+        (void)stopGNSS(); // A lost acknowledgement can leave the receiver on.
+        return false;
+    }
+
+    constexpr uint32_t acquisitionMs = 45000;
+    const uint32_t started = millis();
+    loomGnss::Fix fix;
+    bool fixed = false;
+    do {
+        fixed = readGNSS(fix);
+        if (fixed) break;
+        delay(1000);
+    } while (millis() - started < acquisitionMs);
+
+    if (!alreadyOn) (void)stopGNSS();
+    if (fixed) {
+        latitude = fix.latitude;
+        longitude = fix.longitude;
+    }
+    return fixed;
+}

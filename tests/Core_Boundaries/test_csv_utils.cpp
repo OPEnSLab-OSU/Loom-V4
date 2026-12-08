@@ -15,6 +15,13 @@ struct Output {
     }
 };
 
+struct Input {
+    const char *remaining;
+    int read() {
+        return *remaining ? static_cast<unsigned char>(*remaining++) : -1;
+    }
+};
+
 int main() {
     Output plain;
     assert(loomCsv::writeText(plain, "temperature"));
@@ -44,6 +51,18 @@ int main() {
         shortWrite.failAfter = failure;
         loomCsv::QuotedJsonWriter<Output> failingWriter(shortWrite);
         assert(failingWriter.write(json, sizeof(json) - 1) < sizeof(json) - 1);
+    }
+    for (const char *header : {"\r\nID,", "GNSS,0.000000,-123.279638\r\nID,",
+                               "GNSS,-90.000000,-180.000000\r\nID,"}) {
+        Input input{header};
+        assert(loomCsv::skipLocationHeader(input));
+        assert(input.read() == 'I');
+    }
+    for (const char *header : {"ID,,\r\n", "GNSS,1.000000\r\nID,", "GNSS,,1.000000\r\nID,",
+                               "GNSS,0.0,1.0\r", "GNSS,0.0,1.0\nID,",
+                               "GNSS,0.00000000000000000000000000,1.0\r\nID,"}) {
+        Input input{header};
+        assert(!loomCsv::skipLocationHeader(input));
     }
     return 0;
 }

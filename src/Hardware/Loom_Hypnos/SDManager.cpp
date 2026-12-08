@@ -272,14 +272,8 @@ bool SDManager::appendDebugTrace(const char *filename, bool (*writer)(Print &, v
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-bool SDManager::writeHeaders(Print &output) {
+bool SDManager::writeColumnHeaders(Print &output) {
     CheckedCsvOutput checked(output);
-    // Preserve the legacy byte layout: the serial text contained an LF before println() added its
-    // normal line ending, leaving the established blank separator without a 513-byte stack array.
-    checked.print(manInst->get_serial_num());
-    checked.write('\n');
-    checked.println();
-
     JsonObject document = manInst->getDocument().as<JsonObject>();
 
     // Write the first header directly. Building both headers in RAM previously consumed 1 KB of
@@ -429,7 +423,10 @@ SDWriteStatus SDManager::logCsv(DateTime currentTime) {
             return SDWriteStatus::Failed;
         }
         CsvHeaderComparison comparison(myFile);
-        const bool sameHeaders = writeHeaders(comparison) && comparison.matched();
+        comparison.print(manInst->get_serial_num());
+        comparison.write('\n');
+        const bool sameHeaders = comparison.matched() && loomCsv::skipLocationHeader(myFile) &&
+                                 writeColumnHeaders(comparison) && comparison.matched();
         const bool readFailed = myFile.getError() != 0;
         if (readFailed) {
             myFile.close();
@@ -461,7 +458,20 @@ SDWriteStatus SDManager::logCsv(DateTime currentTime) {
                              currentTime.hour(), currentTime.minute(), currentTime.second());
         }
 
-        if (!writeHeaders(myFile) || !myFile.sync()) {
+        double latitude, longitude;
+        const bool hasLocation = manInst->readLogLocation(latitude, longitude);
+        CheckedCsvOutput identity(myFile);
+        identity.print(manInst->get_serial_num());
+        identity.write('\n');
+        if (hasLocation) {
+            identity.print(F("GNSS,"));
+            identity.print(latitude, 6);
+            identity.print(',');
+            identity.print(longitude, 6);
+        }
+        identity.println();
+
+        if (identity.getWriteError() || !writeColumnHeaders(myFile) || !myFile.sync()) {
             const bool rolledBack = myFile.truncate(originalSize) && myFile.sync();
             const bool closed = myFile.close();
             csvAppendBlocked = !rolledBack || !closed;

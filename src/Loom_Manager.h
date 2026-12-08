@@ -42,6 +42,9 @@ class Manager {
      */
     void registerModule(Module *module);
 
+    // Consult initialized modules for a fix when the SD logger creates a file.
+    bool readLogLocation(double &latitude, double &longitude);
+
     ////////////////////////////////////////////////////////////////////////////////////////////////
     // Packet access: these references and views use the shared JSON buffer.
     ////////////////////////////////////////////////////////////////////////////////////////////////

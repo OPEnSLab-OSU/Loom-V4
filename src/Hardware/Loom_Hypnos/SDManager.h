@@ -293,8 +293,8 @@ class SDManager : public Module {
     bool finishDebugWrite(File &file, uint32_t start, bool wroteAll);
     void recordBootReset(); // Best effort; a failed append is retried after SD recovery.
 
-    // One emitter writes or compares the exact headers. No schema hash or large header buffer.
-    bool writeHeaders(Print &output);
+    // One emitter writes or compares the exact column layout.
+    bool writeColumnHeaders(Print &output);
     bool selectNextCsvFile(); // Rotate CSV alone; pending batch records/counters keep their names.
     bool updateCurrentFileName(); // Update the current file name to log to based on files already
                                   // existing on the SD card
