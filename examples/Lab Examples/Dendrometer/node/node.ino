@@ -12,7 +12,7 @@
 // SETTINGS: change these
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 static const uint8_t NODE_NUMBER = 20;                 // different for every node, 1 to 78 (one slot each in the hub's cycle)
-static const char *DEVICE_NAME = "HazelnutDendrometer_"; // must match NODE_NAME in hub.ino
+static const char *DEVICE_NAME = "LoRaTest_";          // must match NODE_NAME in hub.ino
 //#define LB_VERSION                                  // uncomment for the LB board
 #define LED_COLOR_ORDER NEO_RGB                       // NEO_RGB for through-hole LEDs, NEO_GRB otherwise
 #define DENDROMETER_LORA                              // send readings to the hub (comment out to only log to SD)
@@ -95,9 +95,9 @@ void flashColor(uint8_t r, uint8_t g, uint8_t b);
 
 void setup()
 {
-    // Write debug logs to the SD card (/debug/output_N.log)
-    // ENABLE_SD_LOGGING;
-    // ENABLE_FUNC_SUMMARIES;
+    // Write debug logs to the SD card (/debug/output_N.log); costs some battery and SD space, comment out to save them
+    ENABLE_SD_LOGGING;
+    ENABLE_FUNC_SUMMARIES;
 
     // Holding the button at power-up waits for a serial connection and offers to set the clock
     pinMode(BUTTON_PIN, INPUT_PULLUP); // also needed for the button interrupt

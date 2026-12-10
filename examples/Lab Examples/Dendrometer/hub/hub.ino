@@ -10,8 +10,8 @@
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 // SETTINGS: change these
 //////////////////////////////////////////////////////////////////////////////////////////////////////
-const char *NODE_NAME = "HazelnutDendrometer_";      // must match DEVICE_NAME in node.ino
-const char *MQTT_CLIENT_ID = "HazelnutDendrometerHub0_Test"; // how the hub shows up in the broker logs
+const char *NODE_NAME = "LoRaTest_";                 // must match DEVICE_NAME in node.ino
+const char *MQTT_CLIENT_ID = "LoRaTestHub0";         // how the hub shows up in the broker logs
 const char *LTE_APN = "hologram";                     // the SIM provider's APN
 const TIME_ZONE LOCAL_TIME_ZONE = TIME_ZONE::PST;     // for time_local in the logs; readings are stored in UTC
 
@@ -63,9 +63,9 @@ Loom_BatchSD batchSD(hypnos, 16, true);
 
 void setup()
 {
-    // Write debug logs to the SD card (/debug/output_N.log)
-    // ENABLE_SD_LOGGING;
-    // ENABLE_FUNC_SUMMARIES;
+    // Write debug logs to the SD card (/debug/output_N.log); the hub is plugged in, so the power doesn't matter
+    ENABLE_SD_LOGGING;
+    ENABLE_FUNC_SUMMARIES;
 
     manager.beginSerial();
     hypnos.enable();
