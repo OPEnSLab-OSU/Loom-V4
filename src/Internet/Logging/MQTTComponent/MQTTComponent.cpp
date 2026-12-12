@@ -107,15 +107,20 @@ bool MQTTComponent::publishData(const char* topic, const char* message){
                 if(!shouldRetryPublish()){
                     return false;
                 }
-
+                connectToBroker();
                 if(!publishMessage(topic, message)){
                     continue;
                 }
                 break;
             }
-
+            if(!mqttClient.connected()){
+                internetClient.power_down();
+                internetClient.moduleInitialized = false;
+                moduleInitialized = false;
+                return false;
+            }
         }
-    
+        
         // if we successfully publish, reset retry counter
         internetClient.resetRetries();
         return true;
@@ -220,7 +225,7 @@ bool MQTTComponent::shouldRetryPublish(){
     // disable active/stale mqtt connection first
     // this call does not block if we havent established a connection yet
     // so calling it here is safe
-    disconnectFromBroker();
+    if(mqttClient.connected()) disconnectFromBroker();
 
     diagnostics = internetClient.getDiagnostics();
 

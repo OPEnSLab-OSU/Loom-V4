@@ -251,7 +251,7 @@ void Loom_LTE::hard_reset(){
     powerBoardOn();
     delay(5000);
 
-    if (modem.testAT(1000)) {
+    if (modem.testAT(3000)) {
         if(modem.init()){
         currState = LTEState::DISCONNECTED;
         FUNCTION_END;
@@ -281,25 +281,37 @@ bool Loom_LTE::connect(){
     FUNCTION_START;
     TIMER_DISABLE;
     char output[OUTPUT_SIZE];
-        currState = LTEState::REGISTERING;
-        if(!lteRegister()){
-            currState = LTEState::ERROR;
-            TIMER_ENABLE;
-            return false;
-        }
+    currState = LTEState::REGISTERING;
+    // Disable PSM, eDRX, and UART power-saving. When any of these are active the
+    // SARA-R4 can ignore or delay AT commands (UART sleeps, radio enters deep sleep,
+    // etc.), making the module appear unresponsive even though it is still powered.
+    // Disabling them keeps the interface immediately responsive during our short
+    // transmission windows.
+    modem.sendAT(GF("+CPSMS=0"));
+    modem.waitResponse(3000);
+    modem.sendAT(GF("+CEDRXS=0"));
+    modem.waitResponse(3000);
+    modem.sendAT(GF("+UPSV=0"));
+    modem.waitResponse(3000);
 
-        LOG(F("Registered to carrier!"));
-        currState = LTEState::CONNECTING;
-        if(!lteDataConnect()){
-            currState = LTEState::ERROR;
-            TIMER_ENABLE;
-            return false;
-        }
-        currState = LTEState::CONNECTED;
-        LOG(F("Connected to network!"));
+    if(!lteRegister()){
+        currState = LTEState::ERROR;
         TIMER_ENABLE;
-        return true;
+        return false;
     }
+
+    LOG(F("Registered to carrier!"));
+    currState = LTEState::CONNECTING;
+    if(!lteDataConnect()){
+        currState = LTEState::ERROR;
+        TIMER_ENABLE;
+        return false;
+    }
+    currState = LTEState::CONNECTED;
+    LOG(F("Connected to network!"));
+    TIMER_ENABLE;
+    return true;
+}
 
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -311,21 +323,26 @@ bool Loom_LTE::lteRegister(){
     bool networkResponse = false;
     bool networkConnection = false;
 
-    for(int i = 1; i < 6; i++){
+    for(int i = 1; i < 4; i++){
         snprintf(output, OUTPUT_SIZE, "Waiting for network - Attempt: %d", i);
         LOG(output);
 
         if(!networkResponse && !modem.waitForNetwork()){
             ERROR(F("No Response from network. Retrying."));
             delay(3000);
-            continue;
+            // failures to register commonly cause the board to slightly hang/become unresponsive. 
+            // here, we see if we can communicate with the board. If we can, we deactivate and activate
+            // RF on the board, and retry. 
+            if(rf_cycle()) continue ;
+            break;         
         } else {
             networkResponse = true;
         }
         if(!networkConnection && !modem.isNetworkConnected()){
             ERROR(F("No connection to network, retrying"));
             delay(3000);
-            continue;
+            if(rf_cycle()) continue;
+            break;
         } else{
             networkConnection = true;
         }
@@ -333,6 +350,37 @@ bool Loom_LTE::lteRegister(){
     }
     LOG(F("Could not register LTE board. Continuing..."));
     return false;
+}
+//////////////////////////////////////////////////////////////////////////////////////////////////////
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////
+bool Loom_LTE::rf_cycle(){   
+    bool cleared = false;
+
+    // Try light RF cycle with short timeouts
+    if (modem.testAT(3000)) {               // check board responsivness after failed waitForNetwork()
+        modem.sendAT(GF("+CFUN=0"));        // deactivate RF
+        if (modem.waitResponse(8000) == 1) {
+            delay(1000);
+            modem.sendAT(GF("+CFUN=1"));    // activate RF
+            if (modem.waitResponse(8000) == 1) { // check if board processed the AT command
+                delay(2000);
+                return true;
+            }
+        }
+    }
+    // board is not responding to AT commands. Try to do a soft reset. 
+
+    // Still dead — try soft reset once
+    modem.sendAT(GF("+CFUN=15"));
+    if (modem.waitResponse(10000) != 1) {
+        // Completely unresponsive — give up and let the caller power-cycle
+        LOG(F("Modem unresponsive after failed registration. Needs hard reset."));
+        return false;   // or set currState = ERROR and return
+    }
+    delay(4000);   // let it retry network registration after a short delay
+    return true;
+
 }
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -560,14 +608,14 @@ NetworkComponent::NetworkDiagnostics Loom_LTE::getDiagnostics(){
 bool Loom_LTE::modemResponsive(){
     FUNCTION_START;
 
-    if(modem.testAT(1000)){
+    if(modem.testAT(3000)){
         FUNCTION_END;
         return true;
     }
 
     delay(250);
     FUNCTION_END;
-    return modem.testAT(1000);
+    return modem.testAT(3000);
 }
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 

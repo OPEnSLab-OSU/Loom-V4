@@ -155,6 +155,8 @@ class Loom_LTE : public NetworkComponent{
         void powerBoardOff();
         bool lteRegister();
         bool lteDataConnect();
+        bool rf_cycle();                     // Deactivate and activate RF. Board commonly stays in semi-hang state 
+                                            // from failed network registration
 
         LTE_VERSION lteBoardVersion = SPARKFUN;
 
