@@ -114,7 +114,8 @@ def install_bench_example(repo):
             "--", mqtt_path)
     example = repo / BENCH_EXAMPLE
     example.mkdir(parents=True, exist_ok=True)
-    for name in ("LoomLTEBench.ino", "bench_settings.h", "bench_console.py", "Run-LTE-Bench.cmd", "README.md"):
+    for name in ("LoomLTEBench.ino", "bench_settings.h", "bench_console.py",
+                 "Run-LTE-Bench.cmd", "Run-LTE-Bench.sh", "README.md"):
         if not (example / name).exists():
             shutil.copy2(LOOM / BENCH_EXAMPLE / name, example / name)
 

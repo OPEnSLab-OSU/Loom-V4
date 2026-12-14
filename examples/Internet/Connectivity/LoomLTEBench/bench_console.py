@@ -3,6 +3,7 @@
 import argparse
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+import errno
 import hashlib
 import importlib
 import os
@@ -24,6 +25,8 @@ CASES = ("all", "matrix", *MATRIX)
 RTC_FIELDS = {"Year": "%Y", "Month": "%m", "Day": "%d", "Hour": "%H",
               "Minute": "%M", "Second": "%S"}
 HEALTHY = (1, 1, 1)
+# SAMD21 PM.RCAUSE WDT bit. The sketch prints the register in hexadecimal.
+WATCHDOG_RESET = 1 << 5
 PYSERIAL_WHEEL = "pyserial-3.5-py2.py3-none-any.whl"
 PYSERIAL_URL = ("https://files.pythonhosted.org/packages/07/bc/"
                 "587a445451b253b285629263eb51c2d8e9bcea4fc97826266d186f96f558/" + PYSERIAL_WHEEL)
@@ -263,12 +266,42 @@ def load_serial(profile_root):
     return Serial
 
 
+def watch_resets(Serial, port, log):
+    """Read boot markers and reopen the same device path after USB disconnects."""
+    console = Console(None, log, 0)
+    waiting = False
+    while True:
+        try:
+            with Serial(port, 115200, timeout=0.25) as connection:
+                console.connection = connection
+                console.pending.clear()
+                console.record(f"HOST Watching {port} for Feather resets")
+                waiting = False
+                while True:
+                    line = console.read()
+                    match = re.fullmatch(r"BENCH BOOT reset=([0-9a-fA-F]{1,2})", line or "")
+                    if match:
+                        cause = int(match[1], 16)
+                        event = "WATCHDOG RESET" if cause & WATCHDOG_RESET else "RESET"
+                        console.record(f"HOST {event} cause=0x{cause:02X}")
+        except OSError as error:
+            if error.errno in (errno.EACCES, errno.EPERM):
+                raise
+            if not waiting:
+                console.record(f"HOST Serial unavailable. Waiting for {port}: {error}")
+                waiting = True
+            time.sleep(1)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("port", nargs="?", help="Serial port such as COM5")
+    port_example = "COM5" if os.name == "nt" else "/dev/ttyACM0"
+    parser.add_argument("port", nargs="?", help=f"Serial port such as {port_example}")
     parser.add_argument("cases", metavar="CASE", nargs="*", help="Tests in run order, or 'all'")
     parser.add_argument("--list", action="store_true", help="List tests in run-all order and exit")
     parser.add_argument("--check-dependencies", action="store_true", help="Check or install PySerial and exit")
+    parser.add_argument("--watchdog", action="store_true",
+                        help="Monitor Feather reset causes and reconnect after USB drops")
     parser.add_argument("--external-packet-fixture", action="store_true",
                         help="Use a network-controlled packet-data drop instead of the modem AT command")
     parser.add_argument("--timeout", type=int, default=900, help="Seconds allowed per sketch command")
@@ -278,6 +311,8 @@ def main():
     if options.list:
         print(*MATRIX, sep="\n")
         return 0
+    if options.watchdog and options.cases:
+        parser.error("--watchdog monitors the board without running test cases")
     for case in options.cases:
         if case not in CASES:
             parser.error(f"Unknown test {case!r}. Use --list for available tests.")
@@ -288,7 +323,7 @@ def main():
     try:
         Serial = load_serial(profile_root)
     except (ImportError, OSError, ValueError) as error:
-        parser.error(f"PySerial setup failed. Check your connection or install it with python -m pip install pyserial. {error}")
+        parser.error(f"PySerial setup failed. Check your connection or install PySerial for {sys.executable}. {error}")
     if options.check_dependencies:
         print("PySerial is ready.")
         return 0
@@ -298,9 +333,16 @@ def main():
         from serial.tools.list_ports import comports
         for entry in sorted(comports()):
             print(f"{entry.device}  {entry.description}")
-        port = input("Feather serial port (e.g. COM5): ").strip()
+        port = input(f"Feather serial port (e.g. {port_example}): ").strip()
     if not port:
         parser.error("A serial port is required")
+    if options.watchdog:
+        with options.log.open("x", encoding="utf-8") as log:
+            try:
+                watch_resets(Serial, port, log)
+            except KeyboardInterrupt:
+                return 130
+        return 0
     sequence = case_sequence(options.cases or choose_cases())
     with options.log.open("x", encoding="utf-8") as log, Serial(
             port, 115200, timeout=0.25, write_timeout=5) as connection:

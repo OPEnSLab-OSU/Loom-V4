@@ -40,6 +40,8 @@ For standalone SARA-R5 or SIM7090G bring-up, use [the updated 4.8 LTE-stability 
 
 ## Select and run tests
 
+On Linux, use the shell launcher beside the sketch for either the watchdog monitor or the LTE fault tests. [Linux terminal commands](../../examples/Internet/Connectivity/LoomLTEBench/README.md#linux-watchdog-monitor)
+
 Open `Run-LTE-Bench.cmd` beside the example or choose **7. Choose LTE bench tests or run all** in `Switch-Loom.cmd`. Enter one or more test numbers in the order you want to run them, or choose **Run all tests in sequence**. The command line supports the same choices.
 
 ```powershell
