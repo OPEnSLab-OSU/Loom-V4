@@ -88,7 +88,7 @@ void Loom_SDI12::initialize()
 
     // Start the interface and then wait for 100ms to allow things to settle and startup correctly
     sdiInterface.begin();
-    delay(100);
+    delay(2000);
     // !*** Ommitting for now, do not want sensor discovery
     // Create a list of addresses that have a sensor connected to them
     // inUseAddresses = scanAddressSpace();
@@ -112,6 +112,7 @@ void Loom_SDI12::initialize()
 
         if (checkActive(in_use_sensors[i].addr))
         {
+            delay(100);
             requestSensorInfo(response, in_use_sensors[i].addr);
             if (strstr(response, in_use_sensors[i].name))
             {
@@ -234,7 +235,7 @@ void Loom_SDI12::power_up()
 {
     pinMode(sdiInterface.getDataPin(), OUTPUT);
     sdiInterface.begin();
-    delay(100);
+    delay(2000);
 }
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -329,7 +330,7 @@ void Loom_SDI12::sendCommand(char response[RESPONSE_SIZE], char addr, const char
     snprintf(output, 25, "%c%s", addr, command);
     sdiInterface.clearBuffer();
     sdiInterface.sendCommand(output);
-    delay(30);
+    delay(200);
     readResponse(response);
 }
 //////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -420,6 +421,11 @@ void Loom_SDI12::getData(char addr)
         {
             // TEROS 54 additionally retrieves D1
             sendCommand(response2, addr, "D1!");
+
+            if(strlen(response2) == 0){
+                LOG(F("Retrying D1 command"));
+                sendCommand(response2, addr, "D1!");
+            }
 
             bool validD0 = parseSignedSDI12(
                 response, addr, valuesD0, 4);
