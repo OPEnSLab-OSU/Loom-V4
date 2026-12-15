@@ -327,7 +327,7 @@ bool Loom_LTE::lteRegister(){
         snprintf(output, OUTPUT_SIZE, "Waiting for network - Attempt: %d", i);
         LOG(output);
 
-        if(!networkResponse && !modem.waitForNetwork()){
+        if(!networkResponse && !modem.waitForNetwork(15000)){
             ERROR(F("No Response from network. Retrying."));
             delay(3000);
             // failures to register commonly cause the board to slightly hang/become unresponsive. 
