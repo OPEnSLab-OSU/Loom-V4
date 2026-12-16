@@ -14,7 +14,9 @@ Loom_SEN66::Loom_SEN66(Manager &man, bool measurePM, bool useMux, bool readNumVa
 void Loom_SEN66::waitForFanSpinUp() {
     FUNCTION_START;
     LOG("SEN66: Spinning up fan for 30 seconds");
+    TIMER_DISABLE;
     LowPower.sleep(30 * 1000);
+    TIMER_ENABLE;
     LOG("SEN66: Fan spin up complete");
     FUNCTION_END;
 }
