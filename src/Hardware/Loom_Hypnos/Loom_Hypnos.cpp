@@ -177,7 +177,7 @@ void Loom_Hypnos::startAwakeSupervisor(){
     rtc.enableAlarm(rtc.MATCH_YYMMDDHHMMSS);
 
     rtc.begin(false);
-	rtc.attachInterrupt(callback);
+	rtc.attachInterrupt(awakeTimeout);
     
     //Arm the RTC alarm to 3x sleep duration.
     rtc.setEpoch(3 * this->sleepDurationMillis);
