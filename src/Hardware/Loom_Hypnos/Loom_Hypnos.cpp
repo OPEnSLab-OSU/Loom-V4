@@ -171,6 +171,25 @@ bool Loom_Hypnos::is5VDisabled(DEVICE_STATE deviceState){
 
 /* Interrupt Functionality */
 
+void Loom_Hypnos::startAwakeSupervisor(){
+    //Register the callback function to one that resets the device upon a timeout during the awake state
+    //TODO: change WakeSupervisor calls to rtc calls : use functions 
+    rtc.enableAlarm(rtc.MATCH_YYMMDDHHMMSS);
+
+    rtc.begin(false);
+	rtc.attachInterrupt(callback);
+    
+    //Arm the RTC alarm to 3x sleep duration.
+    rtc.setEpoch(3 * this->sleepDurationMillis);
+}
+
+void Loom_Hypnos::awakeTimeout(){
+    // Safety: power_down() if possible and try to turn off peripherals(?)
+
+    //Hard reset the device
+    NVIC_SystemReset();
+}
+
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 bool Loom_Hypnos::registerInterrupt(InterruptCallbackFunction isrFunc, int interruptPin, HypnosInterruptType interruptType, int triggerState){
     FUNCTION_START;
@@ -555,6 +574,11 @@ void Loom_Hypnos::sleep(bool waitForSerial){
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 void Loom_Hypnos::pre_sleep(){
+
+    // Disarm the awake-time supervisory timer before entering standby sleep.
+    WakeSupervisor.disable();
+
+
     bool disable5 = is5VDisabled(DEVICE_STATE::ENTERING_SLEEP);
     bool disable33 = is3VDisabled(DEVICE_STATE::ENTERING_SLEEP);
     char output[OUTPUT_SIZE];

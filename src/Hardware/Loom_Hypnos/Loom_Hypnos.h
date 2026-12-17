@@ -3,6 +3,7 @@
 
 #include <OPEnS_RTC.h>
 #include <ArduinoLowPower.h>
+#include <WakeSupervisor.h>
 #include <map>
 #include <tuple>
 
@@ -164,6 +165,14 @@ class Loom_Hypnos : public Module{
         /* Sleep Functionality */
 
         /**
+         * Monitors the device while it is awake, catching any time-outs. Call this function 
+         * at the beginning of loop().
+         */
+        void startAwakeSupervisor();
+
+        static void awakeTimeout();
+
+        /**
          * Enables RTC based interrupts using the DS3231 on the Hypnos
          * @param isrFunc function to callback to when the interrupt is triggered
          * @param interruptPin Defaults to RTC pin on Hypnos can be changed to reflect other interrupts
@@ -323,6 +332,8 @@ class Loom_Hypnos : public Module{
         DateTime localTime;                                                                 // Local time
 
         DateTime alarmTime;                                                                 // Time the alarm has been set for
+
+        uint32_t sleepDurationMillis = 1 * 60 * 1000;
 
         /* Sleep functionality */
         void pre_sleep();                            // Called just before the hypnos enters sleep, this disconnects the power rails and the serial bus
