@@ -50,6 +50,9 @@ class Loom_SDI12 : public Module{
         // float getTemperature() { return sensorData[0]; };       // Temperature of the soil
         // float getDielectricPerm() { return sensorData[1]; };    // Dielectric Permittivity of the soil
         // float getConductivity() { return sensorData[2]; };      // Conductivity of the soil
+        
+        // changes sensor address from oldAddr to addr
+        void changeSensorAddress(char oldAddr, char newAddr);
 
     private:
         Manager* manInst;                                       // Instance of the Manager

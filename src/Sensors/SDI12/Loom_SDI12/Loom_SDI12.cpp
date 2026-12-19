@@ -374,7 +374,6 @@ void Loom_SDI12::readResponse(char response[RESPONSE_SIZE])
     }
     // Discard partial data if the response did not finish in time.
     response[0] = '\0';
-    WARNING(F("SDI-12 response timed out."));
 }
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -382,6 +381,29 @@ void Loom_SDI12::readResponse(char response[RESPONSE_SIZE])
 void Loom_SDI12::requestSensorInfo(char response[RESPONSE_SIZE], char addr)
 {
     sendCommand(response, addr, "I!");
+}
+//////////////////////////////////////////////////////////////////////////////////////////////////////
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////
+void Loom_SDI12::changeSensorAddress(char oldAddr, char newAddr){
+    char output[OUTPUT_SIZE];
+    char response[RESPONSE_SIZE];
+    char commandBuffer[8];
+
+    if(!checkActive(oldAddr)){
+        snprintf(output, OUTPUT_SIZE, "No device found at address: %c", oldAddr);
+        LOG(output);
+        return;
+    }
+
+    sprintf(commandBuffer, "A%c!", newAddr);
+    sendCommand(response, oldAddr, commandBuffer);
+    if(response[0] == newAddr){
+        LOG(F("Device address change successfull"));
+        return;
+    }
+
+    LOG("Address change unsuccessfull. Please check connection and restart");
 }
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -411,7 +433,6 @@ void Loom_SDI12::getData(char addr)
     {
 
         sendCommand(response, addr, "M!");
-        LOG(response);
         delay(5000);
 
         // All sensors retrieve D0
@@ -420,6 +441,7 @@ void Loom_SDI12::getData(char addr)
         if (addr == '1')
         {
             // TEROS 54 additionally retrieves D1
+            delay(15);
             sendCommand(response2, addr, "D1!");
 
             if(strlen(response2) == 0){
